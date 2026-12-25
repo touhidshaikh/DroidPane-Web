@@ -2,13 +2,19 @@
 //
 //   droidpane-mac-helper displays                 prints the list of displays, again after every change
 //   droidpane-mac-helper virtual W H              adds a virtual display; it exists while this runs
-//   droidpane-mac-helper stream ID W H FPS BPS    H.264 (Annex B) of one display on stdout;
-//                                                 "bitrate N" on stdin changes the bitrate on the fly
-//   droidpane-mac-helper audio                    the Mac's sound on stdout, 48 kHz 16-bit stereo
+//   droidpane-mac-helper stream ID W H FPS BPS FD H.264 (Annex B) of one display on stdout;
+//                                                 "bitrate N" on stdin changes the bitrate on the fly.
+//                                                 With FD > 0 the Mac's sound goes there, 48 kHz 16-bit stereo
+//   droidpane-mac-helper encodertest W H FPS BPS  one second of a made-up picture, without any capture
 //   droidpane-mac-helper clipboard                text clipboard, both ways, one JSON object per line
 //
 // Every job ends when stdin closes, so nothing (above all no unseen display) stays behind when the
 // daemon stops or crashes. Build: build-mac-helper.sh   Needs macOS 13 or later.
+//
+// Only one process may capture at a time. macOS (replayd) tells capturing programs apart by their file, so
+// when a second process of this helper starts or ends its capture, the first one loses its stream, often
+// without any error. That is why picture and sound share one stream, and why the daemon waits for the old
+// helper to be gone before it starts the next.
 //
 // CGVirtualDisplay is a private Apple API: a macOS update can change it. Everything about it is in
 // job_virtual(); when it fails, the daemon mirrors the main display instead.
@@ -19,6 +25,7 @@
 #import <VideoToolbox/VideoToolbox.h>
 #include <signal.h>
 #include <stdatomic.h>
+#include <string.h>
 #include <unistd.h>
 
 static void die(NSString *msg) {
@@ -42,6 +49,10 @@ static void write_all(const void *p, size_t n) {
         n -= (size_t)k;
     }
 }
+
+// How far the capture has come, for the message when no picture arrives.
+static _Atomic(const char *) g_stage = "asking macOS for the displays";
+static atomic_bool g_sent;  // the first encoded picture is out
 
 static void print_json(id obj) {
     NSData *d = [NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
@@ -220,11 +231,50 @@ static void find_display(CGDirectDisplayID want, int tries, void (^found)(SCDisp
         }];
 }
 
+static void send_sound(CMSampleBufferRef sb, int fd) {
+    CMItemCount frames = CMSampleBufferGetNumSamples(sb);
+    const AudioStreamBasicDescription *fmt =
+        CMAudioFormatDescriptionGetStreamBasicDescription(CMSampleBufferGetFormatDescription(sb));
+    if (frames <= 0 || !fmt || !(fmt->mFormatFlags & kAudioFormatFlagIsFloat) || fmt->mBitsPerChannel != 32) return;
+    size_t need = 0;
+    CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sb, &need, NULL, 0, NULL, NULL, 0, NULL);
+    AudioBufferList *list = malloc(need);
+    CMBlockBufferRef block = NULL;
+    if (list && CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+                    sb, NULL, list, need, NULL, NULL, kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
+                    &block) == noErr && list->mNumberBuffers > 0) {
+        BOOL split = (fmt->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
+        const float *l = list->mBuffers[0].mData, *r = l;
+        size_t step = split ? 1 : fmt->mChannelsPerFrame;
+        if (split && list->mNumberBuffers > 1) r = list->mBuffers[1].mData;
+        if (!split && fmt->mChannelsPerFrame > 1) r = l + 1;
+        NSMutableData *out = [NSMutableData dataWithLength:(NSUInteger)frames * 4];
+        int16_t *o = out.mutableBytes;
+        for (CMItemCount i = 0; l && r && i < frames; i++) {
+            float a = l[(size_t)i * step], b = r[(size_t)i * step];
+            *o++ = (int16_t)(fmaxf(-1, fminf(1, a)) * 32767);
+            *o++ = (int16_t)(fmaxf(-1, fminf(1, b)) * 32767);
+        }
+        const char *p = out.bytes;
+        for (size_t left = out.length; left > 0;) {
+            ssize_t k = write(fd, p, left);
+            if (k < 0 && errno == EINTR) continue;
+            if (k <= 0) break;  // nobody listens any more; the picture goes on
+            p += k;
+            left -= (size_t)k;
+        }
+    }
+    if (block) CFRelease(block);
+    free(list);
+}
+
 @interface DPStream : NSObject <SCStreamOutput, SCStreamDelegate>
 @property(strong) SCStream *stream;
 @property(strong) dispatch_queue_t queue;  // everything below happens on this queue
 @property(strong) dispatch_source_t idle;
+@property int soundFd;  // 0: no sound
 - (void)startDisplay:(SCDisplay *)d width:(int)w height:(int)h fps:(int)fps bitrate:(int)bps;
+- (void)testEncoder:(int)w height:(int)h fps:(int)fps bitrate:(int)bps;
 - (void)setBitrate:(int)bps;
 @end
 
@@ -234,6 +284,7 @@ static void find_display(CGDirectDisplayID want, int tries, void (^found)(SCDisp
     CFAbsoluteTime _lastTime;
     atomic_int _busy;             // pictures inside the encoder
     int _w, _h, _fps, _bps;
+    BOOL _encodeFailed;
 }
 
 static void put_nal(NSMutableData *out, const uint8_t *p, size_t n) {
@@ -245,7 +296,12 @@ static void put_nal(NSMutableData *out, const uint8_t *p, size_t n) {
 static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags flags, CMSampleBufferRef sb) {
     DPStream *me = (__bridge DPStream *)ref;
     atomic_fetch_sub(&me->_busy, 1);
-    if (status != noErr || !sb || !CMSampleBufferDataIsReady(sb)) return;
+    if (status != noErr || !sb || !CMSampleBufferDataIsReady(sb)) {
+        static atomic_bool told;
+        if (!atomic_exchange(&told, true))
+            note([NSString stringWithFormat:@"the encoder gave no picture (%d, flags %u)", (int)status, (unsigned)flags]);
+        return;
+    }
     @autoreleasepool {
         NSMutableData *out = [NSMutableData dataWithCapacity:CMSampleBufferGetTotalSampleSize(sb) + 128];
         put_nal(out, (const uint8_t *)"\x09\x10", 2);  // access unit delimiter: the daemon counts frames by it
@@ -278,18 +334,22 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
             at += n;
         }
         write_all(out.bytes, out.length);
+        if (!atomic_exchange(&g_sent, true)) note(@"first picture sent");
     }
 }
 
-- (void)set:(CFStringRef)key to:(id)value {
+- (BOOL)set:(CFStringRef)key to:(id)value {
     OSStatus r = VTSessionSetProperty(_enc, key, (__bridge CFTypeRef)value);
     if (r != noErr) note([NSString stringWithFormat:@"encoder option %@ not accepted (%d)", (__bridge NSString *)key, (int)r]);
+    return r == noErr;
 }
 
 - (void)applyBitrate {
     [self set:kVTCompressionPropertyKey_AverageBitRate to:@(_bps)];
     // at most 1.5 times the average within any half second, so that one busy moment cannot fill the network
-    [self set:kVTCompressionPropertyKey_DataRateLimits to:@[ @(_bps / 8.0 * 0.75), @0.5 ]];
+    // (some encoders, such as the one in Intel virtual machines, only take whole seconds)
+    if (![self set:kVTCompressionPropertyKey_DataRateLimits to:@[ @(_bps * 3 / 32), @0.5 ]])
+        [self set:kVTCompressionPropertyKey_DataRateLimits to:@[ @(_bps * 3 / 16), @1 ]];
 }
 
 - (void)makeEncoder {
@@ -316,6 +376,8 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
                                                  NULL, NULL, NULL);
     if (r != noErr) {
         atomic_fetch_sub(&_busy, 1);
+        if (!_encodeFailed) note([NSString stringWithFormat:@"the encoder refused a picture (%d)", (int)r]);
+        _encodeFailed = YES;
         if (r == kVTInvalidSessionErr) die(@"the encoder stopped");  // the daemon starts a new helper
     }
 }
@@ -334,16 +396,29 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
     c.minimumFrameInterval = CMTimeMake(1, fps);
     c.queueDepth = 5;
     c.showsCursor = YES;
+    if (self.soundFd > 0) {
+        c.capturesAudio = YES;
+        c.sampleRate = 48000;
+        c.channelCount = 2;
+        c.excludesCurrentProcessAudio = YES;
+    }
     SCContentFilter *f = [[SCContentFilter alloc] initWithDisplay:d excludingWindows:@[]];
     self.stream = [[SCStream alloc] initWithFilter:f configuration:c delegate:self];
     NSError *err = nil;
     if (![self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:self.queue error:&err])
         die(err.localizedDescription);
+    if (self.soundFd > 0 && ![self.stream addStreamOutput:self type:SCStreamOutputTypeAudio
+                                       sampleHandlerQueue:dispatch_queue_create("droidpane.sound", DISPATCH_QUEUE_SERIAL)
+                                                    error:&err])
+        note([@"no sound: " stringByAppendingString:err.localizedDescription]);
+    g_stage = "starting the capture";
     [self.stream startCaptureWithCompletionHandler:^(NSError *e) {
         if (e && e.code == SCStreamErrorUserDeclined)
             die(@"PERMISSION screen: allow DroidPane in System Settings > Privacy & Security > Screen Recording");
         if (e) die([@"capture did not start: " stringByAppendingString:e.localizedDescription]);
         note([NSString stringWithFormat:@"capturing at %dx%d, up to %d fps", w, h, fps]);
+        const char *was = "starting the capture";  // the first picture can be faster than this message
+        atomic_compare_exchange_strong(&g_stage, &was, "the capture runs but gives no picture");
     }];
     // macOS sends pictures only when something changes. Twice a second, send the last one again: the
     // picture sharpens, and a tablet that lost data gets its key frame.
@@ -355,6 +430,30 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
     dispatch_resume(self.idle);
 }
 
+- (void)testEncoder:(int)w height:(int)h fps:(int)fps bitrate:(int)bps {
+    _w = w, _h = h, _fps = fps, _bps = bps;
+    [self makeEncoder];
+    for (int i = 0; i < fps; i++) {
+        CVPixelBufferRef px = NULL;
+        if (CVPixelBufferCreate(NULL, (size_t)w, (size_t)h, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                (__bridge CFDictionaryRef)@{(__bridge NSString *)kCVPixelBufferIOSurfacePropertiesKey : @{}},
+                                &px) != kCVReturnSuccess)
+            die(@"no memory for a test picture");
+        CVPixelBufferLockBaseAddress(px, 0);
+        for (size_t plane = 0; plane < 2; plane++) {
+            uint8_t *p = CVPixelBufferGetBaseAddressOfPlane(px, plane);
+            size_t row = CVPixelBufferGetBytesPerRowOfPlane(px, plane), rows = CVPixelBufferGetHeightOfPlane(px, plane);
+            for (size_t y = 0; y < rows; y++) memset(p + y * row, plane ? 128 : (int)(40 + (y + (size_t)i * 4) % 160), row);
+        }
+        CVPixelBufferUnlockBaseAddress(px, 0);
+        while (atomic_load(&_busy) > 2) usleep(1000);
+        [self encode:px];
+        CVPixelBufferRelease(px);
+        usleep(1000000 / (unsigned)fps);
+    }
+    VTCompressionSessionCompleteFrames(_enc, kCMTimeInvalid);
+}
+
 - (void)setBitrate:(int)bps {
     dispatch_async(self.queue, ^{
         self->_bps = bps;
@@ -363,13 +462,16 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
 }
 
 - (void)stream:(SCStream *)s didOutputSampleBuffer:(CMSampleBufferRef)sb ofType:(SCStreamOutputType)type {
-    if (type != SCStreamOutputTypeScreen || !CMSampleBufferIsValid(sb)) return;
+    if (!CMSampleBufferIsValid(sb)) return;
+    if (type == SCStreamOutputTypeAudio) send_sound(sb, self.soundFd);
+    if (type != SCStreamOutputTypeScreen) return;
     CFArrayRef att = CMSampleBufferGetSampleAttachmentsArray(sb, false);
     if (!att || CFArrayGetCount(att) == 0) return;
     NSDictionary *info = (__bridge NSDictionary *)CFArrayGetValueAtIndex(att, 0);
-    if ([info[SCStreamFrameInfoStatus] integerValue] != SCFrameStatusComplete) return;
     CVPixelBufferRef px = CMSampleBufferGetImageBuffer(sb);
-    if (!px) return;
+    // "idle" pictures repeat the last one; take one only when there is nothing yet
+    if (!px || ([info[SCStreamFrameInfoStatus] integerValue] != SCFrameStatusComplete && _last)) return;
+    g_stage = "pictures arrive but the encoder gives nothing";
     CVPixelBufferRetain(px);
     if (_last) CVPixelBufferRelease(_last);
     _last = px;
@@ -383,10 +485,11 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
 
 static DPStream *g_stream;
 
-static void job_stream(CGDirectDisplayID display, int w, int h, int fps, int bps) {
+static void job_stream(CGDirectDisplayID display, int w, int h, int fps, int bps, int sound_fd) {
     find_display(display, 10, ^(SCDisplay *d) {
         dispatch_async(dispatch_get_main_queue(), ^{
             g_stream = [[DPStream alloc] init];
+            g_stream.soundFd = sound_fd;
             [g_stream startDisplay:d width:w height:h fps:fps bitrate:bps];
         });
     });
@@ -397,74 +500,11 @@ static void job_stream(CGDirectDisplayID display, int w, int h, int fps, int bps
             dispatch_async(dispatch_get_main_queue(), ^{ [g_stream setBitrate:v]; });
         }
     });
-    CFRunLoopRun();
-}
-
-// ---------------------------------------------------------------------------- sound
-@interface DPAudio : NSObject <SCStreamOutput, SCStreamDelegate>
-@property(strong) SCStream *stream;
-@end
-
-@implementation DPAudio
-- (void)stream:(SCStream *)s didOutputSampleBuffer:(CMSampleBufferRef)sb ofType:(SCStreamOutputType)type {
-    if (type != SCStreamOutputTypeAudio || !CMSampleBufferIsValid(sb)) return;
-    CMItemCount frames = CMSampleBufferGetNumSamples(sb);
-    const AudioStreamBasicDescription *fmt =
-        CMAudioFormatDescriptionGetStreamBasicDescription(CMSampleBufferGetFormatDescription(sb));
-    if (frames <= 0 || !fmt || !(fmt->mFormatFlags & kAudioFormatFlagIsFloat) || fmt->mBitsPerChannel != 32) return;
-    size_t need = 0;
-    CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sb, &need, NULL, 0, NULL, NULL, 0, NULL);
-    AudioBufferList *list = malloc(need);
-    CMBlockBufferRef block = NULL;
-    if (list && CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-                    sb, NULL, list, need, NULL, NULL, kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
-                    &block) == noErr && list->mNumberBuffers > 0) {
-        BOOL split = (fmt->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
-        const float *l = list->mBuffers[0].mData, *r = l;
-        size_t step = split ? 1 : fmt->mChannelsPerFrame;
-        if (split && list->mNumberBuffers > 1) r = list->mBuffers[1].mData;
-        if (!split && fmt->mChannelsPerFrame > 1) r = l + 1;
-        NSMutableData *out = [NSMutableData dataWithLength:(NSUInteger)frames * 4];
-        int16_t *o = out.mutableBytes;
-        for (CMItemCount i = 0; l && r && i < frames; i++) {
-            float a = l[(size_t)i * step], b = r[(size_t)i * step];
-            *o++ = (int16_t)(fmaxf(-1, fminf(1, a)) * 32767);
-            *o++ = (int16_t)(fmaxf(-1, fminf(1, b)) * 32767);
-        }
-        write_all(out.bytes, out.length);
-    }
-    if (block) CFRelease(block);
-    free(list);
-}
-- (void)stream:(SCStream *)s didStopWithError:(NSError *)err {
-    die([@"sound capture stopped: " stringByAppendingString:err.localizedDescription]);
-}
-@end
-
-static DPAudio *g_audio;
-
-static void job_audio(void) {
-    find_display(kCGNullDirectDisplay, 4, ^(SCDisplay *d) {
-        SCStreamConfiguration *c = [[SCStreamConfiguration alloc] init];
-        c.capturesAudio = YES;
-        c.sampleRate = 48000;
-        c.channelCount = 2;
-        c.excludesCurrentProcessAudio = YES;
-        c.width = c.height = 16;  // the picture is not used
-        c.minimumFrameInterval = CMTimeMake(1, 1);
-        SCContentFilter *f = [[SCContentFilter alloc] initWithDisplay:d excludingWindows:@[]];
-        g_audio = [[DPAudio alloc] init];
-        g_audio.stream = [[SCStream alloc] initWithFilter:f configuration:c delegate:g_audio];
-        dispatch_queue_t q = dispatch_queue_create("droidpane.audio", DISPATCH_QUEUE_SERIAL);
-        NSError *err = nil;
-        [g_audio.stream addStreamOutput:g_audio type:SCStreamOutputTypeScreen sampleHandlerQueue:q error:nil];
-        if (![g_audio.stream addStreamOutput:g_audio type:SCStreamOutputTypeAudio sampleHandlerQueue:q error:&err])
-            die(err.localizedDescription);
-        [g_audio.stream startCaptureWithCompletionHandler:^(NSError *e) {
-            if (e) die([@"sound capture did not start: " stringByAppendingString:e.localizedDescription]);
-        }];
+    // macOS can leave a capture waiting forever without an error. Then end; the daemon tries again.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 7 * (int64_t)NSEC_PER_SEC),
+                   dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (!atomic_load(&g_sent)) die([NSString stringWithFormat:@"no picture after 7 s (%s)", atomic_load(&g_stage)]);
     });
-    read_commands(nil);
     CFRunLoopRun();
 }
 
@@ -497,16 +537,17 @@ int main(int argc, const char **argv) {
     @autoreleasepool {
         signal(SIGPIPE, SIG_IGN);
         NSString *job = argc > 1 ? @(argv[1]) : @"";
-        int n[5] = {0};
-        for (int i = 2; i < argc && i < 7; i++) n[i - 2] = atoi(argv[i]);
+        int n[6] = {0};
+        for (int i = 2; i < argc && i < 8; i++) n[i - 2] = atoi(argv[i]);
         CGMainDisplayID();  // connects this process to the window server
         if ([job isEqualToString:@"displays"]) job_displays();
         else if ([job isEqualToString:@"virtual"] && n[0] > 0 && n[1] > 0) job_virtual((unsigned)n[0], (unsigned)n[1]);
-        else if ([job isEqualToString:@"stream"] && argc == 7)
-            job_stream((CGDirectDisplayID)strtoul(argv[2], NULL, 10), n[1], n[2], n[3], n[4]);
-        else if ([job isEqualToString:@"audio"]) job_audio();
+        else if ([job isEqualToString:@"stream"] && argc == 8)
+            job_stream((CGDirectDisplayID)strtoul(argv[2], NULL, 10), n[1], n[2], n[3], n[4], n[5]);
+        else if ([job isEqualToString:@"encodertest"] && argc == 6 && n[2] > 0)
+            [[[DPStream alloc] init] testEncoder:n[0] height:n[1] fps:n[2] bitrate:n[3]];
         else if ([job isEqualToString:@"clipboard"]) job_clipboard();
-        else die(@"usage: displays | virtual W H | stream ID W H FPS BPS | audio | clipboard");
+        else die(@"usage: displays | virtual W H | stream ID W H FPS BPS FD | encodertest W H FPS BPS | clipboard");
     }
     return 0;
 }

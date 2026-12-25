@@ -11,6 +11,7 @@ import ctypes
 import json
 import logging
 import os
+import queue
 import shutil
 import subprocess
 import sys
@@ -477,24 +478,59 @@ class Pen:
 
 
 # ---- picture ----------------------------------------------------------------------------------------------
+_previous = None  # the last capturing helper
+
+
+def start_capture(*args, sound=None):
+    """Starts the helper that captures picture and sound. macOS takes two processes of the same program for
+    one client and cuts both off when either ends, so the old one has to be gone first."""
+    global _previous
+    old, _previous = _previous, None
+    if old:
+        end(old)
+        try:
+            old.wait(3)
+        except subprocess.TimeoutExpired:
+            old.kill()
+            old.wait()
+        time.sleep(0.5)  # macOS notices the end a moment later
+    if not sound:
+        p = helper("stream", *args, 0)
+    else:
+        r, w = os.pipe()
+        try:
+            p = helper("stream", *args, w, pass_fds=[w])
+        except OSError:
+            os.close(r)
+            raise
+        finally:
+            os.close(w)
+        threading.Thread(target=sound.feed, args=(r,), daemon=True).start()
+    _previous = p
+    return p
+
+
 class MacEncoder:
     """The helper's hardware encoder, with the same methods as encoder.Encoder. The bitrate changes
     while it runs. If the capture stops (the Mac slept, displays changed), it is started again."""
 
-    GIVE_UP = 60  # starts without a picture, one second apart
+    GIVE_UP = 60    # starts without a picture, one second apart
+    SHORT = 12      # seconds; when captures with sound keep ending this early, go on without sound
 
     def __init__(self, monitor, out, fps):
         self.monitor, self.out, self.fps = monitor, out, fps
         self.bitrate = self.proc = None
         self.stopped, self.worked, self.misses = False, False, 0
+        self.sound, self.short, self.began = _sound, 0, 0.0
         self.lock = threading.Lock()
 
     def _spawn(self):
-        return helper("stream", self.monitor.output_name, *self.out, self.fps, int(self.bitrate))
+        self.proc = start_capture(self.monitor.output_name, *self.out, self.fps, int(self.bitrate), sound=self.sound)
+        self.began = time.monotonic()
 
     def start(self, bitrate):
         self.bitrate = bitrate
-        self.proc = self._spawn()
+        self._spawn()
 
     def switch(self, bitrate):
         with self.lock:
@@ -513,19 +549,23 @@ class MacEncoder:
                 self.worked, self.misses = True, 0
                 return data
             self.misses += 1
-            if self.stopped or self.misses > (self.GIVE_UP if self.worked else 3):
+            if self.stopped or self.misses > (self.GIVE_UP if self.worked else 4):
                 return b""
+            if self.sound:
+                self.short = self.short + 1 if time.monotonic() - self.began < self.SHORT else 0
+                if self.short >= 2:
+                    log.warning("audio disabled: capturing with sound keeps failing on this Mac")
+                    self.sound = None
             time.sleep(1 if self.worked else 0.3)
             with self.lock:
                 if self.stopped:
                     return b""
-                end(self.proc)
                 log.info("starting the capture again")
-                self.proc = self._spawn()
+                self._spawn()
 
     def stop(self):
+        self.stopped = True
         with self.lock:
-            self.stopped = True
             end(self.proc)
 
 
@@ -559,30 +599,59 @@ def apply_gain(pcm):
     return array.array("h", [max(-32768, min(32767, int(v * g))) for v in array.array("h", pcm)]).tobytes()
 
 
+_sound = None  # the session's Audio; the capture that starts next delivers to it
+
+
 class Audio:
+    """The Mac's sound. It comes from the same helper as the picture (see start_capture)."""
+
     def __init__(self, _a):
-        self.proc = None
+        self.q = queue.Queue(12)  # a quarter of a second
+        self.closed = False
 
     def setup(self):
+        global _sound
         if not permissions()["screen"]:
             raise RuntimeError("sound needs the Screen Recording permission")
+        _sound = self
         return "what this Mac plays"
 
-    def stream(self, sock):
-        self.proc = p = helper("audio")
-        rest = b""
+    def _put(self, d):
         while True:
-            d = p.stdout.read(3840)  # up to 20 ms
-            if not d:
-                return
-            d = rest + d
-            cut = len(d) // 4 * 4  # whole samples only
-            rest = d[cut:]
-            if cut:
-                sock.sendall(apply_gain(d[:cut]))
+            try:
+                return self.q.put_nowait(d)
+            except queue.Full:  # the tablet is behind or not there yet: drop the oldest
+                try:
+                    self.q.get_nowait()
+                except queue.Empty:
+                    pass
+
+    def feed(self, fd):
+        """Always empties the pipe, so that sound can never hold up the picture."""
+        rest = b""
+        with open(fd, "rb", buffering=0) as f:
+            while True:
+                d = f.read(3840)  # up to 20 ms
+                if not d:
+                    return
+                d = rest + d
+                cut = len(d) // 4 * 4  # whole samples only
+                rest = d[cut:]
+                if cut:
+                    self._put(d[:cut])
+
+    def stream(self, sock):
+        while not self.closed:
+            d = self.q.get()
+            if d:
+                sock.sendall(apply_gain(d))
 
     def teardown(self):
-        end(self.proc)
+        global _sound
+        self.closed = True
+        if _sound is self:
+            _sound = None
+        self._put(b"")
 
 
 # ---- clipboard --------------------------------------------------------------------------------------------------

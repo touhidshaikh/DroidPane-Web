@@ -57,7 +57,7 @@ jobs:
 
       # After the upload, so that the app can be downloaded even when a test fails.
       - name: Test the server (mouse, clipboard, encrypted session, mirror and virtual display)
-        timeout-minutes: 6
+        timeout-minutes: 7
         run: python tests/macos_smoke.py
 
       - name: Test the desktop app
@@ -67,7 +67,7 @@ jobs:
 
       - name: Test the built server
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 6
+        timeout-minutes: 7
         run: python tests/macos_smoke.py stage/macos/DroidPane.app/Contents/MacOS/droidpane-daemon
 
       - uses: actions/upload-artifact@v4

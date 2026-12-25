@@ -3,6 +3,10 @@
 ## Unreleased
 - The Android app moved to its own, separate project and is published on Google Play. This repository holds
   the open-source programs for the computer.
+- Mac: no picture, because picture and sound were captured by two processes and macOS cuts one off. They
+  now share one capture. A capture that starts without giving a picture is noticed and started again, and
+  if sound keeps breaking it, the picture goes on without sound.
+- A website for GitHub Pages in `docs/`.
 
 ## 0.4.0
 - macOS 13 or later (Apple silicon and Intel) as the computer: extra display, ScreenCaptureKit capture,

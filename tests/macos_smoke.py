@@ -70,6 +70,43 @@ def basics(allowed):
         skip("mouse", "no Accessibility permission")
 
 
+def decode(data):
+    """(pictures, errors) of an H.264 stream."""
+    import imageio_ffmpeg
+    fd, path = tempfile.mkstemp(suffix=".h264")
+    with open(fd, "wb") as fh:
+        fh.write(data)
+    dec = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-stats", "-i", path, "-f", "null", "-"],
+                         stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    frames = re.findall(r"frame=\s*(\d+)", dec.stderr)
+    return int(frames[-1]) if frames else 0, [ln for ln in dec.stderr.splitlines() if ln.strip() and "frame=" not in ln]
+
+
+def encoder():
+    """The encoder without any capture, to tell the two apart."""
+    try:
+        r = subprocess.run([host.helper_path(), "encodertest", "1280", "800", "30", "6000000"],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        n, errors = decode(r.stdout)
+        check("encoder", r.returncode == 0 and n >= 25 and not errors, f"{n} frames, {len(r.stdout)} bytes {errors[:2]}")
+        print("    |", r.stderr.decode("utf-8", "replace").strip().replace("\n", "\n    | "), flush=True)
+    except subprocess.TimeoutExpired:
+        check("encoder", False, "no answer in 30 s")
+
+
+def capture_service_log():
+    """What macOS itself says about the capture, when there was no picture."""
+    try:
+        out = subprocess.run(["log", "show", "--last", "2m", "--style", "compact", "--predicate",
+                              'process == "replayd" OR (process == "droidpane-mac-helper" AND messageType == error)'],
+                             capture_output=True, text=True, timeout=60).stdout.splitlines()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        out = [str(exc)]
+    print("--- macOS capture service, last lines")
+    for ln in out[-60:]:
+        print("    :", ln[:260], flush=True)
+
+
 def argparse_like():
     class A:
         no_pen, mode, mirror_output, cancel = False, "virtual", None, None
@@ -130,16 +167,27 @@ def session(mode, allowed):
         return
     r = msgs["ready"]
     check(f"session ready ({mode})", r["mode"] == mode, r["mode"])
-    v, buf, switched, t1 = connect(r["token"]), bytearray(), False, time.time()
+    v, buf, switched, t1, first, nudged = connect(r["token"]), bytearray(), False, time.time(), None, 0.0
     a = connect(r["audio_token"]) if r.get("audio_token") else None
-    while time.time() - t1 < 12:
+    v.settimeout(0.5)
+    # 12 seconds from the first picture; the start may take a few attempts
+    while time.time() - (first or t1) < (12 if first else 50):
         try:
-            buf += v.recv(65536)
+            data = v.recv(65536)
+            if not data:
+                break
+            buf += data
+            first = first or time.time()
         except socket.timeout:
             pass
-        if not switched and time.time() - t1 > 6:
+        now = time.time()
+        if allowed["input"] and now - nudged > 0.3:  # something has to move, or there is little to send
+            nudged = now
+            s.sendall(b'{"t":"touch","a":"move","x":%.3f,"y":0.4}\n' % (0.2 + now % 3 / 5))
+        if not switched and first and now - first > 6:
             switched = True
             s.sendall(b'{"t":"quality","q":"latency"}\n')
+    print(f"     first picture after {first - t1:.1f} s" if first else "     no picture at all")
     if a:
         try:
             n = len(a.recv(65536))
@@ -158,16 +206,10 @@ def session(mode, allowed):
     time.sleep(1)
     got = subprocess.run(["pbpaste"], capture_output=True, env={**os.environ, "LANG": "en_US.UTF-8"}).stdout.decode()
     check("clipboard from the tablet", got == "from tablet \u00e9", repr(got[:40]))
-    path = os.path.join(conf, "v.h264")
-    with open(path, "wb") as fh:
-        fh.write(buf)
-    import imageio_ffmpeg
-    dec = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-stats", "-i", path, "-f", "null", "-"],
-                         stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    frames = re.findall(r"frame=\s*(\d+)", dec.stderr)
-    errors = [ln for ln in dec.stderr.splitlines() if ln.strip() and "frame=" not in ln]
-    check("video decodes, also after a preset change", bool(frames) and int(frames[-1]) >= 10 and not errors,
-          f"{frames[-1:] or 'no'} frames, {len(buf)} bytes {errors[:2]}")
+    whole = bytes(buf[:max(buf.rfind(b"\0\0\0\1\x09"), 0)])  # without the last picture, which is cut off
+    n, errors = decode(whole)
+    if not check("video decodes, also after a preset change", n >= 10 and not errors, f"{n} frames, {len(buf)} bytes {errors[:2]}"):
+        capture_service_log()
     d.stdin.write(b"quit\n")
     d.stdin.flush()
     try:
@@ -182,10 +224,11 @@ def session(mode, allowed):
 
 
 if __name__ == "__main__":
-    faulthandler.dump_traceback_later(270, exit=True)  # never hang: show where it is stuck, and fail
+    faulthandler.dump_traceback_later(390, exit=True)  # never hang: show where it is stuck, and fail
     can = host.permissions()
     print("permissions:", can)
     basics(can)
+    encoder()
     session("mirror", can)
     session("virtual", can)
     host.cleanup()

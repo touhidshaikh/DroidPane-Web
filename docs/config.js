@@ -1,4 +1,3 @@
-// The only file you need to edit.
 const SITE = {
   // "owner/repository" on GitHub. Leave empty on GitHub Pages: it is worked out from the web address.
   repo: "touhidshaikh/DroidPane",
