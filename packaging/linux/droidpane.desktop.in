@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DroidPane
+GenericName=Tablet display
+Comment=Use an Android tablet as an extra touch and pen display
+Exec=@BINDIR@/droidpane
+Icon=droidpane
+Terminal=false
+Categories=Utility;
+Keywords=tablet;display;monitor;android;
+StartupWMClass=droidpane_gui.py

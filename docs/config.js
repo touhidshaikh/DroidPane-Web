@@ -1,0 +1,12 @@
+// The only file you need to edit.
+const SITE = {
+  // "owner/repository" on GitHub. Leave empty on GitHub Pages: it is worked out from the web address.
+  repo: "",
+  // Google Play link of the app, once it is published. Empty: the site says "coming soon".
+  playUrl: "",
+  // Google Play and data protection law want a name and a way to reach you.
+  publisher: "",
+  email: "",
+  // Set to true when ads are switched on in the Android app. The privacy policy then explains them.
+  ads: false,
+};

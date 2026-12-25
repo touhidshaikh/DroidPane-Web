@@ -1,0 +1,71 @@
+name: Build Linux packages
+
+# Reusable: called by ci.yml and release.yml. Also runnable by hand.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python syntax
+        run: python3 -m py_compile daemon/*.py
+      - name: Shell scripts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck -S warning packaging/linux/*.sh daemon/*.sh
+      - name: EVDI helper compiles
+        run: |
+          sudo apt-get install -y gcc libevdi-dev
+          gcc -O2 -Wall -pthread -o /tmp/evdi-bridge daemon/evdi_bridge.c -levdi
+
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build .deb and tarball
+        run: |
+          bash packaging/linux/build-deb.sh
+          bash packaging/linux/build-tarball.sh
+          ls -l dist
+
+      - name: Test the .deb (install, run, remove)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./dist/droidpane_*_all.deb
+          droidpane-daemon --help > /dev/null
+          python3 -I - <<'PY'
+          import sys
+          sys.path.insert(0, "/usr/lib/droidpane")
+          import security, encoder, desktop, uinput_dev, streaming, host_linux
+          PY
+          QT_QPA_PLATFORM=offscreen python3 -c "import sys; sys.path.insert(0,'/usr/lib/droidpane'); import droidpane_gui"
+          test -f /usr/share/applications/droidpane.desktop
+          sudo apt-get remove -y droidpane
+          test ! -e /usr/lib/droidpane
+
+      - name: Test the tarball installer (install, uninstall)
+        run: |
+          mkdir /tmp/tar-test
+          tar -xzf dist/droidpane-*-linux.tar.gz -C /tmp/tar-test
+          cd /tmp/tar-test/droidpane-*/
+          ./install.sh --prefix /tmp/dp-prefix --destdir /tmp/dp-root --no-bridge
+          python3 /tmp/dp-root/tmp/dp-prefix/lib/droidpane/droidpane_daemon.py --help > /dev/null
+          ./uninstall.sh --prefix /tmp/dp-prefix --destdir /tmp/dp-root
+          test -z "$(find /tmp/dp-root -type f)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30

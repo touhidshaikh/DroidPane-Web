@@ -1,0 +1,2 @@
+PyQt5          # desktop app (or: sudo apt install python3-pyqt5)
+qrcode         # optional, QR code in the desktop app (python3-qrcode)

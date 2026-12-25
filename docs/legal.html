@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DroidPane licences and legal</title>
+<meta name="claude:search" content="Licences and legal information for DroidPane: GPL licence of the computer programs, licence of the Android app, third-party software, warranty, trademarks and refunds. Plain text page in dark blue and green with one table.">
+<meta name="theme-color" content="#0a0f26"><link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html"><img src="icon.png" alt="">DroidPane</a><nav aria-label="Main"><a class="keep" href="index.html#download">Download</a><a class="keep" href="privacy.html">Privacy</a></nav></header>
+<main class="band doc"><div class="in">
+<h1>Licences and legal</h1>
+<p>Last updated: 26 December 2026. Publisher: <span data-publisher></span>. Contact: <span data-email></span>.</p>
+<p class="sum">The computer programs are open source: use, study, share and change them under the GPL. The Android app is a separate, closed-source program.</p>
+
+<h2>Programs for Linux, Windows and Mac</h2>
+<p>Copyright 2026 <span data-publisher></span>. They are free software: you can redistribute and modify them under the terms of the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License</a>, version 3 or, at your option, any later version. The licence text comes with every download.</p>
+<p>The complete source code of each version, with its build scripts, is on the <a data-repo="/releases">release page</a> next to the downloads.</p>
+
+<h2>Android app</h2>
+<p>Copyright 2026 <span data-publisher></span>. All rights reserved. You may install and use the app on your own devices under the Google Play terms. It shares no code with the computer programs and only talks to them over a connection.</p>
+<h3>Pro purchase and refunds</h3><p>Pro is a one-time purchase through Google Play, tied to your Google account. Google Play handles payment, taxes and refunds under its <a href="https://support.google.com/googleplay/answer/2479637">refund policy</a>. Your legal rights as a consumer stay as they are.</p>
+
+<h2>No warranty</h2>
+<p>The computer programs are provided without any warranty, to the extent the law allows, not even the implied warranty of merchantability or fitness for a particular purpose. See sections 15 and 16 of the GPL. DroidPane adds display drivers and controls your mouse and keyboard, so save your work before you try it for the first time.</p>
+
+<h2>Software by others</h2>
+<table><thead><tr><th>Software</th><th>Licence</th><th>Where it is used</th></tr></thead><tbody id="third"></tbody></table>
+
+<h2>Trademarks</h2><p>Android and Google Play are trademarks of Google LLC. Windows is a trademark of the Microsoft group of companies. Mac and macOS are trademarks of Apple Inc. Linux is the registered trademark of Linus Torvalds. NVIDIA, AMD and Intel are trademarks of their owners. DroidPane is an independent project, not connected with or endorsed by any of them.</p>
+<h2>Reporting a security problem</h2><p>Please do not open a public issue. On <a data-repo="/security">GitHub</a>, choose "Report a vulnerability", or write to <span data-email></span>.</p>
+</div></main>
+<footer class="band"></footer>
+<script src="config.js"></script><script src="site.js"></script>
+<script>
+{
+  const rows = [
+    ["PyQt5", "https://pypi.org/project/PyQt5/", "GPL 3", "Included for Windows and Mac"],
+    ["Qt 5", "https://www.qt.io/licensing/", "LGPL 3", "Included for Windows and Mac"],
+    ["FFmpeg", "https://ffmpeg.org/legal.html", "GPL 3 (this build)", "Included for Windows; Linux uses its own copy"],
+    ["Python", "https://docs.python.org/3/license.html", "PSF licence", "Included for Windows and Mac"],
+    ["cryptography", "https://pypi.org/project/cryptography/", "Apache 2.0 or BSD", "Included for Windows and Mac"],
+    ["qrcode", "https://pypi.org/project/qrcode/", "BSD", "Included for Windows and Mac"],
+    ["Virtual Display Driver", "https://github.com/VirtualDrivers/Virtual-Display-Driver", "MIT", "Windows, downloaded when you agree"],
+    ["nefcon", "https://github.com/nefarius/nefcon", "MIT", "Windows, used once to install the driver"],
+    ["EVDI", "https://github.com/DisplayLink/evdi", "GPL 2 (driver), LGPL 2.1 (library)", "Linux, installed by you"],
+    ["Google Play Billing and code scanner", "https://developers.google.com/terms", "Google's terms", "Android app"],
+    ["Kotlin standard library", "https://kotlinlang.org/", "Apache 2.0", "Android app"],
+    ["Plus Jakarta Sans", "fonts/OFL.txt", "SIL Open Font License 1.1", "This website"],
+  ];
+  document.getElementById("third").innerHTML = rows.map(([n, u, l, w]) => `<tr><td><a href="${u}">${n}</a></td><td>${l}</td><td>${w}</td></tr>`).join("");
+}
+</script>
+</body></html>

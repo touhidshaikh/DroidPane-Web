@@ -1,0 +1,6 @@
+# 5.15.12 cannot find its own Qt plugins on Windows: the app does not open and PyInstaller fails
+PyQt5==5.15.11
+PyQt5-Qt5==5.15.2
+qrcode>=7.4
+cryptography>=42
+imageio-ffmpeg>=0.5

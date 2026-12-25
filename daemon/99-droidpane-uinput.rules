@@ -1,0 +1,5 @@
+# Lets logged-in desktop users create virtual input devices (needed for touch -> mouse).
+# Install:  sudo cp 99-droidpane-uinput.rules /etc/udev/rules.d/
+#           sudo udevadm control --reload && sudo udevadm trigger
+# Then log out and back in (or reboot).
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

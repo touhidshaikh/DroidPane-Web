@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DroidPane downloads</title>
+<meta name="claude:search" content="Product and download website for DroidPane, which turns an Android tablet into an extra touch and pen screen for Linux, Windows and Mac. Visitors drag a window from a drawn monitor onto a tablet, sketch on it, pick their system and read install steps, free and Pro features, and security. Dark blue and green, like the logo.">
+<meta name="description" content="Turn your Android tablet into an extra touch and pen screen for your Linux PC, Windows PC or Mac. Free, open-source programs for the computer.">
+<meta name="theme-color" content="#0a0f26">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#top"><img src="icon.png" alt="">DroidPane</a>
+  <nav aria-label="Main"><a class="keep" href="#download">Download</a><a href="#features">Features</a><a href="#security">Security</a><a href="#questions">Questions</a></nav>
+</header>
+
+<style>
+.hero{position:relative;overflow:hidden;padding-top:clamp(30px,4vw,56px);padding-bottom:clamp(50px,6vw,90px);background:var(--night)}
+.hero>svg{position:absolute;inset:0;width:100%;height:100%}
+.hero .in{position:relative;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,4vw,56px);align-items:center}
+.hero p{font-size:19px;color:#d5dcfb;margin:20px 0 28px}.acts{display:flex;flex-wrap:wrap;gap:12px}
+.hero small{display:block;margin-top:16px;font-size:15px;color:var(--soft)}
+#desk{position:relative;aspect-ratio:10/7.6;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.dev{position:absolute}
+.mon{left:0;top:0;width:80%;aspect-ratio:16/10.4;border-radius:3.2% / 5%;padding:2.2%;background:linear-gradient(135deg,#6fb4ff,#4557d6 45%,#7a4fd0)}
+.mon::before,.mon::after{content:"";position:absolute;left:50%;translate:-50% 0;background:linear-gradient(90deg,#4557d6,#7a4fd0)}
+.mon::before{top:99%;width:20%;height:18%;clip-path:polygon(14% 0,86% 0,100% 100%,0 100%)}
+.mon::after{top:116%;width:38%;height:5%;border-radius:99px}
+.tab{right:0;bottom:0;width:47%;aspect-ratio:16/10.4;border-radius:5% / 7.5%;padding:1.9%;background:linear-gradient(135deg,#86f5a8,#3fd98a 50%,#1fb6b0);transition:transform .45s}
+.off .tab{filter:grayscale(.85) brightness(.6);transform:translate(3%,7%) rotate(3deg)}
+.scr{position:relative;width:100%;height:100%;overflow:hidden;border-radius:2.4% / 3.6%}
+.mon .scr{background:linear-gradient(160deg,#1b2768,#33206f)}.tab .scr{background:linear-gradient(160deg,#0c4a3a,#0b3340)}
+.scr canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.off .tab canvas,.off .tab .win{visibility:hidden}
+.nosig{position:absolute;inset:0;display:none;place-items:center;font-weight:700;font-size:clamp(13px,1.6vw,17px)}.off .nosig{display:grid}
+.win{position:absolute;left:0;top:0;transform-origin:0 0;width:470px;border-radius:18px;overflow:hidden;background:#f5f7ff;color:#141b3f;box-shadow:0 14px 34px rgb(0 0 0/.4);will-change:transform}
+.win b{display:flex;align-items:center;gap:9px;height:64px;padding:0 20px;background:#dfe5ff;font-size:28px;cursor:grab;touch-action:none}.win b:active{cursor:grabbing}
+.win b::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;background:#ff6b6b;box-shadow:28px 0 #ffd166,56px 0 #4be38b;margin-right:62px}
+.win svg{display:block;width:100%}.win p{margin:0;padding:20px 24px;font-size:28px;line-height:1.45;color:#141b3f}
+.tip{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:18px;font-size:15px;color:#d5dcfb}
+.tip span{flex:1 1 240px}.tip button{min-height:44px;padding:10px 16px;font-size:15px}
+@media(max-width:860px){.hero .in{grid-template-columns:minmax(0,1fr)}#desk{max-width:620px}}
+</style>
+<main id="top">
+<section class="band hero">
+  <svg viewBox="0 0 1440 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <path d="M0 560C300 330 520 700 860 560S1240 180 1440 250V800H0Z" fill="#141d52"/>
+    <path d="M0 690C340 470 640 830 960 660S1290 360 1440 400V800H0Z" fill="#0e4a45"/>
+  </svg>
+  <div class="in">
+    <div>
+      <h1>Your Android tablet is now a second screen</h1>
+      <p>DroidPane adds it to your Linux PC, Windows PC or Mac as a real extra display. Touch it, type on it, draw on it, over USB or Wi&#8209;Fi.</p>
+      <div class="acts"><a class="btn go" href="#download" id="heroGet">Download for your computer</a><a class="btn line" href="#tablet">Get the tablet app</a></div>
+      <small>The computer programs are free and open source.</small>
+    </div>
+    <div>
+      <div id="desk" role="group" aria-label="Demo: a monitor and a tablet that share one desktop">
+        <div class="dev mon"><div class="scr" id="s0"></div></div>
+        <div class="dev tab"><div class="scr" id="s1"><canvas id="ink" aria-label="Drawing area on the tablet"></canvas><div class="nosig">Tablet disconnected</div></div></div>
+      </div>
+      <div class="tip"><span id="say" aria-live="polite">Try it: drag a window off the right edge of the monitor, then draw on the tablet.</span><button class="line" id="plug" type="button">Unplug the tablet</button></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#download{background:var(--green);color:var(--dark)}
+#download :focus-visible{outline-color:var(--dark)}
+.os{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 22px}
+.os button{background:#2cc873;color:var(--dark);font-size:18px;padding:14px 26px}.os button[aria-selected=true]{background:var(--dark);color:#fff}
+.pane{background:var(--dark);color:#e6fff1;border-radius:26px;padding:clamp(22px,3.4vw,44px);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(26px,4vw,60px)}
+.pane[hidden]{display:none}.pane h3{font-size:24px}.pane h3+p{margin:8px 0 20px;color:#a9dcc2}
+.file{display:flex;width:100%;justify-content:space-between;gap:12px;margin-top:10px;text-align:left}.file span{flex:none;font-weight:500;font-size:14px;opacity:.85}
+.file.alt{background:#0f4433;color:#e6fff1}.file.alt:hover{background:#17604a}.file[aria-disabled=true]{opacity:.6;cursor:default}
+.pane ol{margin:12px 0 0;padding-left:22px}.pane li{margin:10px 0;padding-left:4px}.pane pre{background:#031610;margin-top:8px}
+.warn{margin-top:18px;padding:14px 16px;border-radius:14px;background:#0f4433;font-size:15px}
+.sha{margin-top:18px;font-size:14px;color:#a9dcc2}.sha code{display:block}.sha summary{cursor:pointer;padding:8px 0;font-weight:700}
+.rel{margin-top:18px;font-weight:600}
+@media(max-width:860px){.pane{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="download"><div class="in">
+  <h2>Download for your computer</h2>
+  <div class="os" role="tablist" aria-label="Operating system">
+    <button role="tab" type="button" id="t-windows" aria-controls="windows">Windows</button><button role="tab" type="button" id="t-mac" aria-controls="mac">Mac</button><button role="tab" type="button" id="t-linux" aria-controls="linux">Linux</button>
+  </div>
+
+  <div class="pane" id="windows" role="tabpanel" aria-labelledby="t-windows">
+    <div><h3>DroidPane for Windows</h3><p>Windows 10 version 2004 or later, or Windows 11, 64&#8209;bit. Beta.</p>
+      <a class="btn go file" data-file="-windows-setup\.exe$">Setup program<span></span></a>
+      <a class="btn file alt" data-file="-windows-portable\.zip$">Portable .zip<span></span></a>
+      <details class="sha"><summary>Check your download</summary><code>Get-FileHash .\DroidPane-*.exe</code>Compare the result with SHA256SUMS.txt on the release page.</details></div>
+    <div><h3>Install it</h3><ol>
+      <li>Run the setup and leave the display driver ticked. It gives the tablet its own screen.</li>
+      <li>The setup is not code-signed yet, so Windows shows "Windows protected your PC". Choose <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li>If Windows asks about the driver's publisher, SignPath Foundation, choose <b>Install</b>. Your monitors may blink.</li>
+      <li>Open DroidPane, press <b>Start</b> and scan the QR code with the tablet.</li></ol>
+      <p class="warn">For Wi&#8209;Fi, your network must be set to Private in Windows. If a screen you cannot see stays on, press Win+P and choose PC screen only.</p></div>
+  </div>
+
+  <div class="pane" id="mac" role="tabpanel" aria-labelledby="t-mac">
+    <div><h3>DroidPane for Mac</h3><p>macOS 13 or later. Beta.</p>
+      <a class="btn go file" data-file="-macos-arm64\.dmg$">Apple silicon (M1 or later)<span></span></a>
+      <a class="btn file alt" data-file="-macos-intel\.dmg$">Intel<span></span></a>
+      <details class="sha"><summary>Check your download</summary><code>shasum -a 256 DroidPane-*.dmg</code>Compare the result with SHA256SUMS.txt on the release page.</details></div>
+    <div><h3>Install it</h3><ol>
+      <li>Open the .dmg and drag DroidPane to Applications.</li>
+      <li>It is not notarized by Apple yet, so macOS blocks it the first time. Go to System Settings, Privacy &amp; Security, and choose <b>Open Anyway</b>.</li>
+      <li>Press <b>Start</b>. Allow <b>Screen Recording</b> and <b>Accessibility</b>, then quit DroidPane and open it again.</li>
+      <li>Press <b>Start</b> and scan the QR code with the tablet.</li></ol>
+      <p class="warn">The extra display uses a private Apple interface. A macOS update can break it; DroidPane can still mirror your screen then.</p></div>
+  </div>
+
+  <div class="pane" id="linux" role="tabpanel" aria-labelledby="t-linux">
+    <div><h3>DroidPane for Linux</h3><p>X11, or Wayland with KDE Plasma or a wlroots desktop such as Sway. GNOME on Wayland is not supported yet.</p>
+      <a class="btn go file" data-file="_all\.deb$">.deb for Debian, Ubuntu, Kali<span></span></a>
+      <a class="btn file alt" data-file="-linux\.tar\.gz$">.tar.gz for other systems<span></span></a>
+      <details class="sha"><summary>Check your download</summary><code>sha256sum droidpane*</code>Compare the result with SHA256SUMS.txt on the release page.</details></div>
+    <div><h3>Install it</h3><ol>
+      <li>Install the package:<pre>sudo apt install ./droidpane_*_all.deb</pre></li>
+      <li>For an extended screen, add the EVDI display driver, then restart once:<pre>sudo apt install evdi-dkms libevdi-dev gcc
+echo evdi | sudo tee /etc/modules-load.d/evdi.conf</pre></li>
+      <li>Open DroidPane, press <b>Start</b> and scan the QR code with the tablet.</li></ol>
+      <p class="warn">If the desktop does not start after adding EVDI, delete <code>/etc/modules-load.d/evdi.conf</code> from a recovery shell. DroidPane never changes GRUB or Xorg settings.</p></div>
+  </div>
+  <p class="rel" id="rel">All versions, checksums and source code are on the <a data-repo="/releases">release page</a>.</p>
+</div></section>
+
+<style>
+#tablet{background:var(--pc)}#tablet .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,72px);align-items:start}
+#tablet .lead{margin:18px 0 26px;font-size:18px;color:#dfe5ff}
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:24px;overflow:hidden}
+.plans div{padding:clamp(20px,2.6vw,34px);background:#27339a}.plans div+div{background:var(--green);color:var(--dark)}
+.plans h3{font-size:28px}.plans h3+p{min-height:3.2em;margin:4px 0 14px;font-size:16px}
+.plans ul{list-style:none;margin:0;padding:0}.plans li{padding:10px 0;border-top:1px solid rgb(255 255 255/.22)}.plans div+div li{border-color:rgb(6 35 26/.25)}
+@media(max-width:860px){#tablet .in{grid-template-columns:minmax(0,1fr)}}@media(max-width:480px){.plans{grid-template-columns:minmax(0,1fr)}.plans h3+p{min-height:0}}
+</style>
+<section class="band" id="tablet"><div class="in">
+  <div><h2>Then the app for your tablet</h2><p class="lead">For Android 10 or later, on tablets and phones. Scan the QR code on your computer once; after that it connects with one tap.</p>
+    <a class="btn go" id="play" aria-disabled="true">Coming soon to Google Play</a></div>
+  <div class="plans">
+    <div><h3>Free</h3><p>A complete second screen</p><ul><li>Extended or mirrored display</li><li>Touch, gestures and keyboard</li><li>USB and Wi&#8209;Fi</li><li>Encrypted pairing</li><li>One computer</li><li>May show a small ad on the connect screen, never on the stream</li></ul></div>
+    <div><h3>Pro</h3><p>One payment, no subscription</p><ul><li>Pen pressure and tilt</li><li>Computer sound on the tablet</li><li>Best picture quality</li><li>As many computers as you like</li><li>No ads</li></ul></div>
+  </div>
+</div></section>
+
+<style>
+#features{background:var(--night)}#features h2{max-width:18ch}
+.feat{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;margin-top:36px}
+.feat article{grid-column:span 2;border-radius:22px;padding:26px;background:var(--deep);display:flex;flex-direction:column;gap:8px}
+.feat article:nth-child(-n+2){grid-column:span 3;min-height:300px}
+.feat article:first-child{background:var(--violet)}.feat article:nth-child(2){background:var(--leaf)}
+.feat p{color:#d5dcfb;font-size:16px}.feat svg{margin-top:auto;width:100%;height:130px}
+@media(max-width:860px){.feat article,.feat article:nth-child(-n+2){grid-column:span 3;min-height:0}}@media(max-width:560px){.feat article,.feat article:nth-child(-n+2){grid-column:1/-1}}
+</style>
+<section class="band" id="features"><div class="in">
+  <h2>Made to feel like a monitor</h2>
+  <div class="feat">
+    <article><h3>A real extra display</h3><p>Your system lists it beside your other monitors, so you can arrange it and move windows onto it.</p>
+      <svg viewBox="0 0 400 130" aria-hidden="true"><rect x="40" y="16" width="150" height="94" rx="10" fill="#4b35a0"/><rect x="198" y="34" width="116" height="76" rx="10" fill="#4be38b"/><text x="115" y="72" text-anchor="middle" font-size="34" font-weight="800" fill="#fff">1</text><text x="256" y="83" text-anchor="middle" font-size="30" font-weight="800" fill="#06231a">2</text></svg></article>
+    <article><h3>Pen pressure and tilt</h3><p>A stylus works like a drawing tablet, including the eraser end and side button. Part of Pro.</p>
+      <svg viewBox="0 0 400 130" aria-hidden="true"><path d="M20 96C80 20 110 120 170 70S260 10 300 60s60 40 84 6c-22 48-66 44-98 14S220 62 178 90 74 82 20 96Z" fill="#4be38b"/></svg></article>
+    <article><h3>Adapts to your Wi&#8209;Fi</h3><p>Quality drops for a moment on a weak connection instead of the picture falling behind.</p></article>
+    <article><h3>Uses your graphics chip</h3><p>Hardware encoding on NVIDIA, AMD, Intel and Apple, with a software fallback on Windows and Linux.</p></article>
+    <article><h3>Clipboard both ways</h3><p>Copy on the computer, paste on the tablet, and the other way round.</p></article>
+  </div>
+</div></section>
+
+<style>
+#security{background:var(--violet)}#security .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center}
+#security ul{list-style:none;padding:0;margin:24px 0 0}#security li{padding:14px 0;border-top:1px solid rgb(255 255 255/.3)}#security li b{display:block}
+.pair{background:var(--night);border-radius:26px;padding:clamp(22px,3vw,38px)}.pair p{color:var(--soft);font-size:16px;margin:8px 0 18px}
+.pair input{width:100%;height:64px;border-radius:14px;border:2px solid #4557d6;background:#060a1b;color:#fff;font:800 30px/1 Jakarta,system-ui,sans-serif;letter-spacing:.24em;text-align:center}
+.pair output{display:block;min-height:3.2em;margin-top:14px;font-weight:600}.big{font:800 40px/1 Jakarta,system-ui,sans-serif;letter-spacing:.14em;color:var(--green)}
+@media(max-width:860px){#security .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="security"><div class="in">
+  <div><h2>Your screen stays between your devices</h2>
+    <ul><li><b>Encrypted with TLS</b>Picture, sound, touches and clipboard, on USB and Wi&#8209;Fi alike.</li>
+    <li><b>Tied to your computer's identity</b>If another machine answers in its place, the tablet refuses to connect.</li>
+    <li><b>No account and no DroidPane server</b>Nothing you see or type is sent to us. <a href="privacy.html">Read the privacy policy</a>.</li>
+    <li><b>Open source on the computer</b><a data-repo="">Read the code</a>, or report a problem privately on GitHub.</li></ul></div>
+  <div class="pair"><h3>See why guessing the code fails</h3><p>A pairing code works once. Five wrong tries lock pairing for a minute and make a new code. Type this one, or try to guess another:</p>
+    <div class="big" id="code">000000</div><br>
+    <label for="guess">Pairing code</label><input id="guess" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="______">
+    <output id="res" for="guess">A demo in your browser. It connects to nothing.</output></div>
+</div></section>
+
+<style>
+#questions{background:var(--deep)}#questions .in{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(24px,5vw,72px)}
+#questions details{border-top:1px solid #2c3871}#questions details:last-child{border-bottom:1px solid #2c3871}
+#questions summary{cursor:pointer;padding:18px 0;font-weight:700;font-size:18px}#questions details p{padding-bottom:20px;color:#d5dcfb}
+@media(max-width:860px){#questions .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="questions"><div class="in"><h2>Good to know</h2><div>
+  <details open><summary>How finished is it?</summary><p>Linux came first and has been tried the most. Windows and Mac are new, so please expect rough edges and report what you find on <a data-repo="/issues">GitHub</a>.</p></details>
+  <details><summary>Is USB or Wi&#8209;Fi better?</summary><p>USB has the least delay. Turn on USB debugging on the tablet, install Google's <code>adb</code> tool on the computer and plug in; DroidPane does the rest.</p></details>
+  <details><summary>Why does it need administrator rights or special permissions?</summary><p>On Linux and Windows, adding a monitor needs administrator rights. A Mac asks for Screen Recording, to show the tablet's display, and Accessibility, for touch and typing.</p></details>
+  <details><summary>Will Pro work on my next tablet?</summary><p>Yes. Pro belongs to your Google account and comes back when you install the app from Google Play with the same account.</p></details>
+  <details><summary>How do refunds work?</summary><p>Google Play handles payments and refunds. Ask there first; if that does not help, write to us at <span data-email></span>.</p></details>
+  <details><summary>How do I remove it?</summary><p>Windows: Settings, Apps. Mac: move DroidPane to the Trash. Linux: <code>sudo apt remove droidpane</code>. The Windows display driver has its own <code>uninstall-driver.ps1</code>, in the <code>_internal</code> folder where DroidPane is installed; run it before you uninstall.</p></details>
+</div></div></section>
+</main>
+<footer class="band"></footer>
+<script src="config.js"></script>
+<script src="site.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

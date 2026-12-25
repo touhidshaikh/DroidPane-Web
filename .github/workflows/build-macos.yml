@@ -1,0 +1,79 @@
+name: Build macOS app
+
+# Reusable: called by ci.yml (Apple silicon only) and release.yml (Apple silicon and Intel).
+on:
+  workflow_call:
+    inputs:
+      intel:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      intel:
+        description: Build for Intel Macs too
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.intel && '["macos-26", "macos-26-intel"]' || '["macos-26"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages
+        timeout-minutes: 5
+        run: pip install -r packaging/macos/requirements.txt pyinstaller imageio-ffmpeg
+
+      - name: Compile the native helper
+        timeout-minutes: 5
+        run: bash daemon/build-mac-helper.sh
+
+      - name: Build the app and the .dmg
+        id: build
+        timeout-minutes: 15
+        run: bash packaging/macos/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.runner == 'macos-26' && 'macos-arm64' || 'macos-intel' }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      # After the upload, so that the app can be downloaded even when a test fails.
+      - name: Test the server (mouse, clipboard, encrypted session, mirror and virtual display)
+        timeout-minutes: 6
+        run: python tests/macos_smoke.py
+
+      - name: Test the desktop app
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: python tests/gui_smoke.py shots
+
+      - name: Test the built server
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 6
+        run: python tests/macos_smoke.py stage/macos/DroidPane.app/Contents/MacOS/droidpane-daemon
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-screenshots-${{ matrix.runner }}
+          path: shots/*
+          if-no-files-found: ignore
+          retention-days: 7

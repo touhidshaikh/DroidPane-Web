@@ -1,0 +1,66 @@
+name: Build Windows app
+
+# Reusable: called by ci.yml and release.yml. Also runnable by hand.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages
+        timeout-minutes: 5
+        run: pip install -r packaging/windows/requirements.txt pyinstaller
+
+      - name: Test the server (mouse, clipboard, pen, encrypted session, video)
+        timeout-minutes: 5
+        run: python tests/windows_smoke.py
+
+      - name: Inno Setup (only if this machine does not have it)
+        timeout-minutes: 10
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Build the installer and the portable zip
+        timeout-minutes: 15
+        run: ./packaging/windows/build.ps1
+
+      - name: Test the built server
+        timeout-minutes: 5
+        run: python tests/windows_smoke.py stage/windows/DroidPane/droidpane-daemon.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      # After the upload, so that the installer can be downloaded even when this test fails.
+      - name: Test the desktop app
+        timeout-minutes: 5
+        run: python tests/gui_smoke.py shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-screenshots-windows
+          path: shots/*
+          if-no-files-found: ignore
+          retention-days: 7

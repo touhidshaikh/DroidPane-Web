@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+
+# Built on the PC from daemon/evdi_bridge.c
+daemon/evdi-bridge
+daemon/droidpane-mac-helper
+
+# Packaging output
+dist/
+stage/
+
+# Editors / OS
+.vscode/
+.DS_Store

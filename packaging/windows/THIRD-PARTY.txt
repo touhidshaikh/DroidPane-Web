@@ -1,0 +1,14 @@
+DroidPane for Windows ships with, or downloads, these programs:
+
+ffmpeg.exe (GPL version 3)
+  Source code: https://ffmpeg.org/download.html and https://www.gyan.dev/ffmpeg/builds/
+  Unmodified build from the imageio-ffmpeg Python package.
+PyQt5 (GPL version 3) and Qt 5 (LGPL version 3)
+  Source code: https://pypi.org/project/PyQt5/ and https://download.qt.io/
+Python, qrcode, cryptography
+  Licences: https://docs.python.org/3/license.html, https://pypi.org/project/qrcode/,
+  https://pypi.org/project/cryptography/
+Virtual Display Driver (MIT), downloaded by install-driver.ps1 when you choose it
+  https://github.com/VirtualDrivers/Virtual-Display-Driver
+nefcon (MIT), used once by install-driver.ps1 to add the driver
+  https://github.com/nefarius/nefcon
