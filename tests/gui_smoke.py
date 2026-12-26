@@ -8,12 +8,51 @@ import json
 import os
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import time
 
 # Never hang: after 3 minutes print where every thread is, and fail.
 faulthandler.dump_traceback_later(180, exit=True)
+
+
+def icon_service_answers():
+    """GitHub's macos-26-intel machines have a broken icon service: every app with a window hangs there as soon
+    as macOS needs an icon. Ask for one without DroidPane; no answer means that this Mac cannot run the test."""
+    script = ('ObjC.import("AppKit"); '
+              '$.NSWorkspace.sharedWorkspace.iconForFile("/Applications").TIFFRepresentation.length')
+    try:
+        r = subprocess.run(["osascript", "-l", "JavaScript", "-e", script], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=30)
+        print("icon service:", (r.stdout or r.stderr).strip()[:200], flush=True)
+    except subprocess.TimeoutExpired:
+        return False
+    except OSError as exc:
+        print("icon service: not checked,", exc, flush=True)
+    return True
+
+
+def where_stuck():
+    """macOS: the native calls of this process, which Python's own trace does not show."""
+    try:
+        out = subprocess.run(["sample", str(os.getpid()), "2", "-mayDie"], capture_output=True, text=True,
+                             timeout=25).stdout.splitlines()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        out = [str(exc)]
+    start = next((i for i, ln in enumerate(out) if ln.startswith("Call graph")), 0)
+    print("--- still running after 150 s; native calls:", *(ln[:200] for ln in out[start:start + 90]), sep="\n", flush=True)
+
+
+if sys.platform == "darwin":
+    if not icon_service_answers():
+        print("::warning title=Desktop app not tested::The icon service of this Mac does not answer (a known fault of "
+              "GitHub's macos-26-intel machines), so no app can open a window here. The Apple silicon job tests the app.")
+        print("skip desktop app", flush=True)
+        os._exit(0)
+    stuck = threading.Timer(150, where_stuck)
+    stuck.daemon = True
+    stuck.start()
 print("loading the app", flush=True)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.getcwd()
