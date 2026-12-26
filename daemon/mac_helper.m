@@ -285,6 +285,7 @@ static void send_sound(CMSampleBufferRef sb, int fd) {
     atomic_int _busy;             // pictures inside the encoder
     int _w, _h, _fps, _bps;
     BOOL _encodeFailed;
+    BOOL _software;               // Apple's software encoder: it holds pictures back, see encode:
 }
 
 static void put_nal(NSMutableData *out, const uint8_t *p, size_t n) {
@@ -366,10 +367,21 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
     [self set:kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality to:@YES];
     [self applyBitrate];
     VTCompressionSessionPrepareToEncodeFrames(_enc);
+    CFBooleanRef hardware = NULL;
+    OSStatus known = VTSessionCopyProperty(_enc, kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder, NULL, &hardware);
+    _software = known != noErr || !hardware || !CFBooleanGetValue(hardware);
+    if (hardware) CFRelease(hardware);
+    note(_software ? @"video encoder: software (this Mac offers no hardware encoder)" : @"video encoder: hardware");
 }
 
 - (void)encode:(CVPixelBufferRef)px {
-    if (atomic_load(&_busy) > 2) return;  // the encoder is behind: skip a picture instead of adding delay
+    if (atomic_load(&_busy) > 2) {
+        // The encoder is behind: skip a picture instead of adding delay. But if nothing moves any more, it is
+        // waiting for further pictures while we wait for its output: make it finish the ones it has.
+        if (CFAbsoluteTimeGetCurrent() - _lastTime < 0.3) return;
+        VTCompressionSessionCompleteFrames(_enc, kCMTimeInvalid);
+        if (atomic_load(&_busy) > 2) return;
+    }
     atomic_fetch_add(&_busy, 1);
     _lastTime = CFAbsoluteTimeGetCurrent();
     OSStatus r = VTCompressionSessionEncodeFrame(_enc, px, CMClockGetTime(CMClockGetHostTimeClock()), kCMTimeInvalid,
@@ -379,6 +391,9 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
         if (!_encodeFailed) note([NSString stringWithFormat:@"the encoder refused a picture (%d)", (int)r]);
         _encodeFailed = YES;
         if (r == kVTInvalidSessionErr) die(@"the encoder stopped");  // the daemon starts a new helper
+    } else if (_software) {
+        // Without this the software encoder collects several pictures before it gives the first one back.
+        VTCompressionSessionCompleteFrames(_enc, kCMTimeInvalid);
     }
 }
 
@@ -446,7 +461,7 @@ static void encoded(void *ref, void *frame, OSStatus status, VTEncodeInfoFlags f
             for (size_t y = 0; y < rows; y++) memset(p + y * row, plane ? 128 : (int)(40 + (y + (size_t)i * 4) % 160), row);
         }
         CVPixelBufferUnlockBaseAddress(px, 0);
-        while (atomic_load(&_busy) > 2) usleep(1000);
+        for (int ms = 0; ms < 400 && atomic_load(&_busy) > 2; ms++) usleep(1000);
         [self encode:px];
         CVPixelBufferRelease(px);
         usleep(1000000 / (unsigned)fps);

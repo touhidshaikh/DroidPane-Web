@@ -6,6 +6,8 @@
 - Mac: no picture, because picture and sound were captured by two processes and macOS cuts one off. They
   now share one capture. A capture that starts without giving a picture is noticed and started again, and
   if sound keeps breaking it, the picture goes on without sound.
+- Mac without a hardware video encoder (such as Intel virtual machines): no picture, because Apple's software
+  encoder waited for more pictures while DroidPane waited for its output.
 - A website for GitHub Pages in `docs/`.
 
 ## 0.4.0

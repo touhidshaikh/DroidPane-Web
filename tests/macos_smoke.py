@@ -90,8 +90,8 @@ def encoder():
         n, errors = decode(r.stdout)
         check("encoder", r.returncode == 0 and n >= 25 and not errors, f"{n} frames, {len(r.stdout)} bytes {errors[:2]}")
         print("    |", r.stderr.decode("utf-8", "replace").strip().replace("\n", "\n    | "), flush=True)
-    except subprocess.TimeoutExpired:
-        check("encoder", False, "no answer in 30 s")
+    except subprocess.TimeoutExpired as exc:
+        check("encoder", False, f"no answer in 30 s; it said: {(exc.stderr or b'').decode('utf-8', 'replace').strip()}")
 
 
 def capture_service_log():
@@ -170,6 +170,20 @@ def session(mode, allowed):
     v, buf, switched, t1, first, nudged = connect(r["token"]), bytearray(), False, time.time(), None, 0.0
     a = connect(r["audio_token"]) if r.get("audio_token") else None
     v.settimeout(0.5)
+    # touch and clipboard first: they do not depend on the picture
+    if allowed["input"]:
+        s.sendall(b'{"t":"touch","a":"move","x":0.5,"y":0.5}\n')
+        time.sleep(1.5)
+        geoms = [o["geom"] for o in host.DESK.outputs() if o["geom"]
+                 and (o["primary"] if mode == "mirror" else o["geom"][2:] == (1280, 800) and not o["primary"])]
+        x, y = cursor()
+        check("touch lands in the middle of the tablet's display",
+              any(abs(x - g[0] - g[2] / 2) < 3 and abs(y - g[1] - g[3] / 2) < 3 for g in geoms), f"{x},{y} {geoms}")
+    s.sendall('{"t":"clip","s":"from tablet \u00e9"}\n'.encode())
+    time.sleep(1)
+    got = subprocess.run(["pbpaste"], capture_output=True, env={**os.environ, "LANG": "en_US.UTF-8"}).stdout.decode()
+    check("clipboard from the tablet", got == "from tablet \u00e9", repr(got[:40]))
+    t1 = time.time()
     # 12 seconds from the first picture; the start may take a few attempts
     while time.time() - (first or t1) < (12 if first else 50):
         try:
@@ -183,7 +197,10 @@ def session(mode, allowed):
         now = time.time()
         if allowed["input"] and now - nudged > 0.3:  # something has to move, or there is little to send
             nudged = now
-            s.sendall(b'{"t":"touch","a":"move","x":%.3f,"y":0.4}\n' % (0.2 + now % 3 / 5))
+            try:
+                s.sendall(b'{"t":"touch","a":"move","x":%.3f,"y":0.4}\n' % (0.2 + now % 3 / 5))
+            except OSError:
+                break  # the server ended the session
         if not switched and first and now - first > 6:
             switched = True
             s.sendall(b'{"t":"quality","q":"latency"}\n')
@@ -191,21 +208,9 @@ def session(mode, allowed):
     if a:
         try:
             n = len(a.recv(65536))
-        except socket.timeout:
+        except OSError:
             n = 0
         print(f"     sound: {n} bytes (a Mac without speakers may give none)")
-    if allowed["input"]:
-        s.sendall(b'{"t":"touch","a":"move","x":0.5,"y":0.5}\n')
-        time.sleep(0.7)
-        geoms = [o["geom"] for o in host.DESK.outputs() if o["geom"]
-                 and (o["primary"] if mode == "mirror" else o["geom"][2:] == (1280, 800) and not o["primary"])]
-        x, y = cursor()
-        check("touch lands in the middle of the tablet's display",
-              any(abs(x - g[0] - g[2] / 2) < 3 and abs(y - g[1] - g[3] / 2) < 3 for g in geoms), f"{x},{y} {geoms}")
-    s.sendall('{"t":"clip","s":"from tablet \u00e9"}\n'.encode())
-    time.sleep(1)
-    got = subprocess.run(["pbpaste"], capture_output=True, env={**os.environ, "LANG": "en_US.UTF-8"}).stdout.decode()
-    check("clipboard from the tablet", got == "from tablet \u00e9", repr(got[:40]))
     whole = bytes(buf[:max(buf.rfind(b"\0\0\0\1\x09"), 0)])  # without the last picture, which is cut off
     n, errors = decode(whole)
     if not check("video decodes, also after a preset change", n >= 10 and not errors, f"{n} frames, {len(buf)} bytes {errors[:2]}"):
